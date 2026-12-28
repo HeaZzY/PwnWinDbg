@@ -86,6 +86,58 @@ def _iter_pointers(data: bytes, base: int, ptr_size: int, aligned: bool):
             yield base + off, struct.unpack_from(fmt1, data, off)[0]
 
 
+def region_of(debugger, addr: int):
+    """Return (lo, hi, mbi) for the committed region containing *addr*, or None.
+
+    The region is the contiguous VirtualQueryEx run - what the tools call the
+    address's "page".
+    """
+    mbi = virtual_query(debugger.process_handle, addr)
+    if mbi is None:
+        return None
+    base = _mbi_base(mbi)
+    size = mbi.RegionSize
+    if size == 0:
+        return None
+    return base, base + size, mbi
+
+
+def iter_region_refs(debugger, lo: int, hi: int, *, aligned: bool = True,
+                     max_hits=None):
+    """Yield (slot, value, protect) for every pointer in committed, readable
+    memory whose value lands in ``[lo, hi)``.
+
+    Shared by ``findref`` and ``findrefto``. Dedupes the chunk overlap by slot
+    and stops after *max_hits* results when given.
+    """
+    ph = debugger.process_handle
+    ptr_size = debugger.ptr_size
+    seen = set()
+    count = 0
+    for _b, mbi in enumerate_memory_regions(ph):
+        if mbi.State != MEM_COMMIT or not _is_readable(mbi.Protect):
+            continue
+        region_base = _mbi_base(mbi)
+        region_size = mbi.RegionSize
+        protect = mbi.Protect
+        offset = 0
+        while offset < region_size:
+            chunk_size = min(READ_CHUNK_SIZE, region_size - offset)
+            data = read_memory_safe(ph, region_base + offset, chunk_size)
+            if data:
+                for slot, value in _iter_pointers(data, region_base + offset,
+                                                  ptr_size, aligned=aligned):
+                    if lo <= value < hi and slot not in seen:
+                        seen.add(slot)
+                        yield slot, value, protect
+                        count += 1
+                        if max_hits is not None and count >= max_hits:
+                            return
+            if chunk_size < READ_CHUNK_SIZE:
+                break
+            offset += chunk_size if aligned else chunk_size - (ptr_size - 1)
+
+
 def _describe_slot(debugger, addr: int, protect: int) -> str:
     """Short 'where is this pointer stored' description for a slot address."""
     prot_str = prot_to_str(protect)
@@ -184,41 +236,16 @@ def cmd_findref(debugger, args):
     # ------------------------------------------------------------------
     max_results = parsed.max_results
     results = []  # (slot_addr, value, protect)
-    seen = set()  # slot addresses already recorded (dedupes chunk overlap)
     aligned = not parsed.unaligned
     truncated = False
 
-    for _base, mbi in enumerate_memory_regions(debugger.process_handle):
-        if truncated:
+    for slot, value, protect in iter_region_refs(debugger, lo, hi,
+                                                 aligned=aligned,
+                                                 max_hits=max_results):
+        results.append((slot, value, protect))
+        if len(results) >= max_results:
+            truncated = True
             break
-        if mbi.State != MEM_COMMIT or not _is_readable(mbi.Protect):
-            continue
-
-        region_base = _mbi_base(mbi)
-        region_size = mbi.RegionSize
-        protect = mbi.Protect
-
-        offset = 0
-        while offset < region_size and not truncated:
-            chunk_size = min(READ_CHUNK_SIZE, region_size - offset)
-            data = read_memory_safe(debugger.process_handle,
-                                    region_base + offset, chunk_size)
-            if data:
-                for slot, value in _iter_pointers(data, region_base + offset,
-                                                  ptr_size, aligned=aligned):
-                    if lo <= value < hi and slot not in seen:
-                        seen.add(slot)
-                        results.append((slot, value, protect))
-                        if len(results) >= max_results:
-                            truncated = True
-                            break
-            if chunk_size < READ_CHUNK_SIZE:
-                break
-            # Aligned sweep: advance by the full chunk - READ_CHUNK_SIZE is a
-            # multiple of ptr_size, so alignment is preserved and no aligned
-            # pointer can straddle the boundary. Unaligned sweep: keep a
-            # ptr_size-1 overlap so a pointer across the boundary is not missed.
-            offset += chunk_size if aligned else chunk_size - (ptr_size - 1)
 
     # ------------------------------------------------------------------
     # Report.

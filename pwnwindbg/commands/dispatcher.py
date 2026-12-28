@@ -43,6 +43,7 @@ from .syscalls_cmds import cmd_syscalls
 from .ntcalls_cmds import cmd_ntcalls
 from .xref_cmds import cmd_xref
 from .findref_cmds import cmd_findref
+from .findrefto_cmds import cmd_findrefto
 from .ftrace_cmds import cmd_ftrace
 from .call_cmds import cmd_call
 from .return_cmds import cmd_return
@@ -202,6 +203,8 @@ COMMANDS = {
     "xrefs":        (cmd_xref,      "Alias for xref"),
     "findref":      (cmd_findref,   "Find data pointers into addr's region: findref <addr> [-u] [--exact]"),
     "fref":         (cmd_findref,   "Alias for findref"),
+    "findrefto":    (cmd_findrefto, "Find a read path from a page to an addr: findrefto <addr> <from> [-d N]"),
+    "freto":        (cmd_findrefto, "Alias for findrefto"),
     "ftrace":       (cmd_ftrace,    "Trace functions: ftrace on <name|glob>... | off [filter] | list"),
     "ltrace":       (cmd_ftrace,    "Alias for ftrace"),
     "call":         (cmd_call,      'Call function in target: call <func>(arg, "str", L"wstr", expr)'),
@@ -431,6 +434,7 @@ _USERLAND_HELP = {
     "Search / patch": [
         ("search -s|-x|-p|-b",    "Search string / hex / pointer / raw bytes"),
         ("findref <addr> [-u]",   "Find pointers into addr's region (--exact for one addr)"),
+        ("findrefto <addr> <from>", "Find a read/pointer path from a page to an address"),
         ("patch <addr> <hex>",    "Patch memory  (nop N | \"str\" | hex bytes)"),
         ("set <reg> <val>",       "Set register / `set *(qword*)addr=val`"),
         ("write <type> <addr> v", "Write typed value (byte/word/dword/qword/str)"),
