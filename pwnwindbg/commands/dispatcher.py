@@ -42,6 +42,7 @@ from .catch_cmds import cmd_catch
 from .syscalls_cmds import cmd_syscalls
 from .ntcalls_cmds import cmd_ntcalls
 from .xref_cmds import cmd_xref
+from .findref_cmds import cmd_findref
 from .ftrace_cmds import cmd_ftrace
 from .call_cmds import cmd_call
 from .return_cmds import cmd_return
@@ -199,6 +200,8 @@ COMMANDS = {
     "ssn":          (cmd_ntcalls,   "Alias for ntcalls"),
     "xref":         (cmd_xref,      "Find call/jmp xrefs to addr: xref <addr|sym> [module|--all]"),
     "xrefs":        (cmd_xref,      "Alias for xref"),
+    "findref":      (cmd_findref,   "Find data pointers into addr's region: findref <addr> [-u] [--exact]"),
+    "fref":         (cmd_findref,   "Alias for findref"),
     "ftrace":       (cmd_ftrace,    "Trace functions: ftrace on <name|glob>... | off [filter] | list"),
     "ltrace":       (cmd_ftrace,    "Alias for ftrace"),
     "call":         (cmd_call,      'Call function in target: call <func>(arg, "str", L"wstr", expr)'),
@@ -427,6 +430,7 @@ _USERLAND_HELP = {
     ],
     "Search / patch": [
         ("search -s|-x|-p|-b",    "Search string / hex / pointer / raw bytes"),
+        ("findref <addr> [-u]",   "Find pointers into addr's region (--exact for one addr)"),
         ("patch <addr> <hex>",    "Patch memory  (nop N | \"str\" | hex bytes)"),
         ("set <reg> <val>",       "Set register / `set *(qword*)addr=val`"),
         ("write <type> <addr> v", "Write typed value (byte/word/dword/qword/str)"),
